@@ -4,6 +4,7 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from .ai import chat
 from .actions import ACTIONS, execute_action
@@ -27,7 +28,7 @@ pending: dict[str, tuple[str, float]] = {}
 async def local_origin_guard(request: Request, call_next):
     origin = request.headers.get("origin")
     if origin and origin not in {"http://localhost:5173","http://127.0.0.1:5173"}:
-        raise HTTPException(status_code=403, detail="Origin not allowed.")
+        return JSONResponse(status_code=403, content={"detail":"Origin not allowed."})
     return await call_next(request)
 
 @app.get("/health")
