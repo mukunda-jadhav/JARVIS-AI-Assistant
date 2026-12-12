@@ -10,8 +10,12 @@ export default function App() {
   const endRef = useRef(null);
 
   useEffect(() => {
-    fetch(API + "/health").then(r => r.ok ? setStatus("Local backend connected") : setStatus("Backend unavailable"))
-      .catch(() => setStatus("Start the local backend"));
+    fetch(API + "/health").then(async r => {
+      if (!r.ok) throw new Error("Backend unavailable");
+      setStatus("Local backend connected");
+      const h = await fetch(API + "/history").then(x => x.json());
+      if (h.messages?.length) setMessages(h.messages.map(m => ({ role: m.role, text: m.content })));
+    }).catch(() => setStatus("Start the local backend"));
   }, []);
   useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages, pending]);
 
@@ -39,6 +43,14 @@ export default function App() {
       setMessages(m => [...m, { role: "assistant", text: data.status === "executed" ? item.title + ": " + data.message : "Action cancelled." }]);
     } catch { setMessages(m => [...m, { role: "assistant", text: "Could not process approval." }]); }
   }
+  async function clearMemory() {
+    if (!window.confirm("Delete JARVIS conversation memory stored on this PC?")) return;
+    try {
+      await fetch(API + "/memory", { method: "DELETE" });
+      setMessages([{ role: "assistant", text: "Local conversation memory cleared." }]);
+      setPending(null);
+    } catch { alert("Could not clear local memory. Is the backend running?"); }
+  }
   function speak(text) {
     if ("speechSynthesis" in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); }
   }
@@ -51,7 +63,7 @@ export default function App() {
   }
 
   return <main className="shell">
-    <header><div className="brand"><div className="orb">J</div><div><h1>J.A.R.V.I.S.</h1><p>LOCAL INTELLIGENCE INTERFACE</p></div></div><div className="status"><i />{status}</div></header>
+    <header><div className="brand"><div className="orb">J</div><div><h1>J.A.R.V.I.S.</h1><p>LOCAL INTELLIGENCE INTERFACE</p></div></div><div className="headerRight"><div className="status"><i />{status}</div><button className="clearMemory" onClick={clearMemory}>Clear memory</button></div></header>
     <section className="hero"><span>PERSONAL AI SYSTEM</span><h2>At your command.</h2><p>Private-first assistance. Your PC, your permissions.</p></section>
     <section className="chat">
       {messages.map((m, i) => <div className={"message " + m.role} key={i}><small>{m.role === "assistant" ? "JARVIS" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak" onClick={() => speak(m.text)} title="Read aloud">▶</button>}</div>)}
