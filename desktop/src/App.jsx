@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 const API = "http://127.0.0.1:8000";
-const WAKE_WORD = /\\b(?:hey\\s+)?jarvis\\b[,.!? ]*/i;
+const WAKE_WORD = /\b(?:hey\s+)?jarvis\b[,.!? ]*/i;
 const APPROVE = /^(approve|approved|yes|confirm|do it|go ahead|proceed)$/i;
 const CANCEL = /^(cancel|deny|no|stop|don't|do not)$/i;
 
