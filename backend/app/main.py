@@ -10,14 +10,15 @@ from .ai import chat
 from .actions import ACTIONS, execute_action
 from .whatsapp import open_whatsapp, read_chat, send_message, whatsapp_status
 from .db import add_message, clear_messages, initialize, recent_messages
-from .schemas import ChatRequest, ActionApproval
+from .schemas import ChatRequest, ActionApproval, ComputerTaskRequest, ComputerApproval
+from . import computer
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize()
     yield
 
-app = FastAPI(title="JARVIS Local Assistant", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="JARVIS Local Assistant", version="0.3.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=[
     "http://localhost:5173", "http://127.0.0.1:5173"],
     allow_credentials=False, allow_methods=["GET","POST","DELETE"],
@@ -34,11 +35,28 @@ async def local_origin_guard(request: Request, call_next):
 
 @app.get("/health")
 async def health():
-    return {"status":"ok","mode":"local-first","version":"0.2.0"}
+    return {"status":"ok","mode":"local-first","version":"0.3.0","computer_control":"gemini-desktop"}
 
 @app.get("/actions")
 async def actions():
     return [{"id":k,"title":v[0],"description":v[1]} for k,v in ACTIONS.items()]
+
+@app.post("/computer/task")
+async def computer_task(request: ComputerTaskRequest):
+    try:
+        result = await computer.start_task(request.goal)
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+@app.post("/computer/approve")
+async def computer_approve(request: ComputerApproval):
+    try:
+        return await computer.approve_task(request.approval_id, request.approved)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
 
 @app.get("/whatsapp/status")
 async def whatsapp_status_endpoint():
@@ -71,6 +89,7 @@ async def history():
 async def memory_clear():
     clear_messages()
     pending.clear()
+    computer.pending_tasks.clear()
     return {"status":"cleared"}
 
 @app.post("/chat")
