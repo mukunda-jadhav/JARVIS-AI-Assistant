@@ -121,10 +121,24 @@ def _execute(name: str, args: dict, width: int, height: int) -> str:
         (pyautogui.keyDown if name == "key_down" else pyautogui.keyUp)(key)
         return f"{name} {key}. {intent}"
     if name == "press_key":
-        key = str(args.get("key", "")).lower()
-        allowed = {"enter","tab","esc","escape","space","backspace","delete","home","end","pageup","pagedown","up","down","left","right","f5"}
+        key = str(args.get("key", "")).strip().lower().replace("-", "").replace("_", "")
+        # Gemini may describe the same physical key using browser-style names.
+        aliases = {
+            "return": "enter", "spacebar": "space",
+            "arrowup": "up", "arrowdown": "down",
+            "arrowleft": "left", "arrowright": "right",
+            "meta": "win", "windows": "win", "winleft": "win",
+            "winright": "win",
+        }
+        key = aliases.get(key, key)
+        allowed = {
+            "enter", "tab", "esc", "escape", "space", "backspace", "delete",
+            "home", "end", "pageup", "pagedown", "up", "down", "left", "right",
+            "win", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9",
+            "f10", "f11", "f12",
+        }
         if key not in allowed:
-            raise ValueError("That key is not in JARVIS's safe key allowlist.")
+            raise ValueError(f"Key '{key}' is not in JARVIS's safe key allowlist.")
         pyautogui.press("esc" if key == "escape" else key)
         return f"Pressed {key}. {intent}"
     if name == "hotkey":
