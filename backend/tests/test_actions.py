@@ -5,7 +5,7 @@ def test_only_allowlisted_actions_exist():
     assert set(actions.ACTIONS) == {
         "open_notepad", "open_calculator", "open_explorer",
         "open_task_manager", "open_settings",
-        "open_whatsapp", "open_chrome", "open_vscode",
+        "open_whatsapp", "whatsapp_send_message", "open_chrome", "open_vscode",
         "take_screenshot"
     }
 
