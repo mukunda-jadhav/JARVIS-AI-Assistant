@@ -128,7 +128,7 @@ export default function App() {
     <section className="chat">
       {messages.map((m, i) => <div className={"message " + m.role} key={i}><small>{m.role === "assistant" ? "JARVIS" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak" onClick={() => speak(m.text)} title="Read aloud">▶</button>}</div>)}
       {busy && <div className="message assistant"><small>JARVIS</small><p className="typing">Thinking…</p></div>}
-      {pending && <div className="approval"><div><strong>Permission required</strong><p>{pending.title} — {pending.description}</p><small>You can also type “yes” to approve or “no” to cancel.</small></div><div className="actions"><button onClick={() => approve(false)} className="deny">Cancel</button><button onClick={() => approve(true)} className="allow">Approve & run</button></div></div>}
+      {pending && <div className="approval"><div><strong>Permission required</strong><p>{pending.title} — {pending.description}</p>{pending.contact && <div className="messagePreview"><p><strong>To:</strong> {pending.contact}</p><p><strong>Message:</strong> {pending.message}</p></div>}<small>You can also type “yes” to approve or “no” to cancel.</small></div><div className="actions"><button onClick={() => approve(false)} className="deny">Cancel</button><button onClick={() => approve(true)} className="allow">Approve & run</button></div></div>}
       <div ref={endRef} />
     </section>
     <form className="composer" onSubmit={e => { e.preventDefault(); send(); }}>
