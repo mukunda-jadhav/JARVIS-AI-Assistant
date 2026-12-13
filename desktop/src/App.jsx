@@ -11,6 +11,8 @@ export default function App() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null);
+  const [computerMode, setComputerMode] = useState(false);
+  const [computerPending, setComputerPending] = useState(null);
   const [status, setStatus] = useState("Connecting…");
   const endRef = useRef(null);
 
@@ -49,6 +51,22 @@ export default function App() {
     setBusy(true);
     setMessages(m => [...m, { role: "user", text: value }]);
     try {
+      if (computerMode) {
+        const res = await fetch(API + "/computer/task", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ goal: value })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "PC-control request failed");
+        if (data.status === "approval_required") {
+          setComputerPending(data);
+          setMessages(m => [...m, { role: "assistant", text: "I've prepared the next PC action. Please review the requested action before I continue." }]);
+        } else {
+          setMessages(m => [...m, { role: "assistant", text: data.message || "PC task finished." }]);
+        }
+        return;
+      }
       const res = await fetch(API + "/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -88,6 +106,32 @@ export default function App() {
     }
   }
 
+  async function approveComputer(approved) {
+    if (!computerPending) return;
+    const item = computerPending;
+    setComputerPending(null);
+    setBusy(true);
+    try {
+      const res = await fetch(API + "/computer/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approval_id: item.approval_id, approved })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "PC approval failed");
+      if (data.status === "approval_required") {
+        setComputerPending(data);
+        setMessages(m => [...m, { role: "assistant", text: "Next step needs your approval: " + (data.intent || data.action) }]);
+      } else {
+        setMessages(m => [...m, { role: "assistant", text: data.message || "PC task finished." }]);
+      }
+    } catch (e) {
+      setMessages(m => [...m, { role: "assistant", text: "PC control error: " + e.message }]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function clearMemory() {
     if (!window.confirm("Delete JARVIS conversation memory stored on this PC?")) return;
     try {
@@ -124,18 +168,19 @@ export default function App() {
       <div className="brand"><div className="orb">J</div><div><h1>J.A.R.V.I.S.</h1><p>PERSONAL AI INTERFACE</p></div></div>
       <div className="headerRight"><div className="status"><i />{status}</div><button className="clearMemory" onClick={clearMemory}>Clear memory</button></div>
     </header>
-    <section className="hero"><span>PERSONAL AI SYSTEM</span><h2>At your command.</h2><p>Gemini intelligence. Your PC, your permissions.</p></section>
+    <section className="hero"><span>PERSONAL AI SYSTEM</span><h2>At your command.</h2><p>Gemini intelligence. Your PC, your permissions.</p><button type="button" className={computerMode ? "allow" : "clearMemory"} onClick={() => { setComputerMode(v => !v); setComputerPending(null); }}>{computerMode ? "PC CONTROL: ON" : "ENABLE PC CONTROL"}</button><small>When enabled, Gemini can see your desktop and control the mouse and keyboard.</small></section>
     <section className="chat">
       {messages.map((m, i) => <div className={"message " + m.role} key={i}><small>{m.role === "assistant" ? "JARVIS" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak" onClick={() => speak(m.text)} title="Read aloud">▶</button>}</div>)}
       {busy && <div className="message assistant"><small>JARVIS</small><p className="typing">Thinking…</p></div>}
+      {computerPending && <div className="approval"><div><strong>PC action needs approval</strong><p>{computerPending.intent || computerPending.action}</p><small>Approve only if this is the action you want. Move the mouse to a screen corner for emergency stop.</small></div><div className="actions"><button onClick={() => approveComputer(false)} className="deny">Cancel</button><button onClick={() => approveComputer(true)} className="allow">Approve & continue</button></div></div>}
       {pending && <div className="approval"><div><strong>Permission required</strong><p>{pending.title} — {pending.description}</p>{pending.contact && <div className="messagePreview"><p><strong>To:</strong> {pending.contact}</p><p><strong>Message:</strong> {pending.message}</p></div>}<small>You can also type “yes” to approve or “no” to cancel.</small></div><div className="actions"><button onClick={() => approve(false)} className="deny">Cancel</button><button onClick={() => approve(true)} className="allow">Approve & run</button></div></div>}
       <div ref={endRef} />
     </section>
     <form className="composer" onSubmit={e => { e.preventDefault(); send(); }}>
       <button type="button" className="mic" onClick={listen} title="Voice input">🎙</button>
-      <input value={input} onChange={e => setInput(e.target.value)} placeholder="Ask JARVIS anything…" />
+      <input value={input} onChange={e => setInput(e.target.value)} placeholder={computerMode ? "Tell JARVIS what to do on your PC…" : "Ask JARVIS anything…"} />
       <button className="send" disabled={busy || !input.trim()}>Send ↑</button>
     </form>
-    <footer>GEMINI AI • EXPLICIT APPROVAL • NO ARBITRARY COMMAND EXECUTION</footer>
+    <footer>GEMINI AI • SUPERVISED DESKTOP CONTROL • EMERGENCY STOP ENABLED</footer>
   </main>;
 }
