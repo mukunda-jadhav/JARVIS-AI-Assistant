@@ -6,3 +6,10 @@ class ChatRequest(BaseModel):
 class ActionApproval(BaseModel):
     action_id: str
     approved: bool
+
+class ComputerTaskRequest(BaseModel):
+    goal: str = Field(min_length=1, max_length=2000)
+
+class ComputerApproval(BaseModel):
+    approval_id: str
+    approved: bool
