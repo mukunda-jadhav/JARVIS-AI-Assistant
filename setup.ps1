@@ -5,6 +5,7 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw "Node.js not 
 if (-not (Test-Path "backend\.venv")) { py -m venv backend\.venv }
 & "backend\.venv\Scripts\python.exe" -m pip install --upgrade pip
 & "backend\.venv\Scripts\python.exe" -m pip install -r backend\requirements.txt
+& "backend\.venv\Scripts\python.exe" -m playwright install chromium
 if (-not (Test-Path "backend\.env")) { Copy-Item "backend\.env.example" "backend\.env" }
 Push-Location desktop
 npm install

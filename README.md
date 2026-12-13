@@ -1,77 +1,79 @@
 # JARVIS AI Assistant
 
-A local-first Windows desktop assistant built with Python/FastAPI, Electron + React, SQLite memory, and Ollama.
+An experimental, voice-first Windows desktop assistant. JARVIS listens for a wake phrase, understands spoken tasks, and can operate the local desktop through supervised visual computer control.
 
-## Quick start (Windows 10/11)
+**Project status:** experimental community project. Contributions, security reviews, accessibility feedback, Windows testing, and alternative voice-engine implementations are welcome.
 
-Requirements: Python 3.10+, Node.js 20+, and PowerShell. Install [Ollama](https://ollama.com/) for local AI.
+## Product experience
 
-1. Clone this repository.
-2. Open PowerShell in the repository folder.
-3. Run:
+The desktop UI is intentionally voice-first:
 
-~~~powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\setup.ps1
-~~~
+1. Press the single **Give JARVIS PC Control** button to explicitly arm the microphone and desktop-control session.
+2. Say **“Hey JARVIS”**, followed by a natural-language instruction. You can also say the wake phrase first and give the command after JARVIS responds.
+3. JARVIS interprets the visible desktop, moves the cursor, clicks, types, scrolls, and verifies the result with follow-up screenshots.
+4. If an action requires confirmation, JARVIS asks aloud. Say **“approve”** or **“cancel”**.
+5. Press **Release PC Control** to stop microphone listening and end the session.
 
-4. Start JARVIS:
+There is no text-command composer in the voice-first interface. The single control button is the user's explicit consent to activate voice listening and PC control.
 
-~~~powershell
-.\start.ps1
-~~~
+## Current voice implementation and limitations
 
-Keep both opened terminal windows running. The desktop app uses the local backend at 127.0.0.1:8000.
+The current prototype uses Chromium's Web Speech recognition interface (SpeechRecognition / webkitSpeechRecognition) and system speech synthesis. Wake-word detection is performed against recognized speech using **“Hey JARVIS”**.
 
-## Manual setup
+Important limitations:
+- This is not yet a dedicated always-on, offline wake-word engine. Speech recognition availability, language support, network behavior, and accuracy depend on the Electron/Chromium environment and its speech service.
+- The microphone is active only after the user presses the control button. Releasing control stops recognition.
+- The prototype currently targets English (India) recognition (en-IN).
+- Voice recognition and speech synthesis must be tested on supported Windows machines. A local engine such as openWakeWord plus an offline speech-to-text engine is a valuable community contribution.
 
-Backend:
-~~~powershell
-cd backend
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
-ollama pull qwen2.5:3b
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-~~~
+## Desktop control architecture
 
-Desktop (second terminal):
-~~~powershell
-cd desktop
-npm install
-npm run dev
-~~~
+- Electron + React desktop UI.
+- Python + FastAPI local backend bound to loopback.
+- Gemini Computer Use for screenshot-based visual reasoning.
+- PyAutoGUI for local mouse and keyboard input.
+- SQLite for local conversation history and settings.
+- Gemini receives desktop screenshots and task context for visual control. Review Google's current API model availability, quotas, pricing, and data-use terms before use.
 
-## Features in this version
+The control loop is: screenshot → model action → local input → new screenshot → model verification. The model is not given arbitrary shell or PowerShell execution. PyAutoGUI's emergency fail-safe remains enabled: move the pointer to a screen corner to stop input automation.
 
-- Local chat using Ollama (qwen2.5:3b default); prompts are not sent to a cloud AI provider.
-- Conversation history stored locally in SQLite and restored when the app starts.
-- Clear-memory button to delete saved conversation history.
-- Voice input through browser speech recognition where supported.
-- Spoken replies through system speech synthesis.
-- Confirm-before-run Windows actions: Notepad, Calculator, File Explorer, Task Manager, and Settings.
-- Single-use action approvals expire after two minutes.
-- No arbitrary shell command endpoint.
+## Windows setup
 
-## Tests
+Requirements: Windows 10/11, Python 3.10+, Node.js 20+, and a Google AI Studio API key for Gemini visual desktop control.
 
-~~~powershell
-cd backend
-..\backend\.venv\Scripts\python.exe -m pytest
-~~~
+Use the repository's Windows setup and launch scripts. Configure the private Gemini key in backend/.env:
 
-## Security notes
+    AI_PROVIDER=gemini
+    GEMINI_API_KEY=your_private_key
+    GEMINI_MODEL=gemini-3.8-flash
 
-- The backend binds to loopback (127.0.0.1); do not expose it to the internet or LAN.
-- Model output is untrusted. Only hard-coded actions are executable, and each requires explicit approval.
-- Do not add generic shell/PowerShell execution, credential access, destructive file operations, or privilege escalation.
-- Browser speech recognition availability depends on the Chromium/Electron build and OS speech services.
-- This is an actively developed MVP, not a hardened production security product.
+Never commit backend/.env, API keys, personal screenshots, recordings, or logs containing private information.
 
-## Roadmap
+## Safety and privacy
 
-- Offline speech-to-text and local neural TTS
-- More reliable structured tool calling and user-defined permissions
-- Safe file search and window/app control
-- Local settings, audit log, packaging, installer, and automated release tests
+- The microphone is activated only after the user presses the explicit PC-control button.
+- Press the same button again to stop voice recognition and release PC control.
+- Voice approval is required for actions the model flags as consequential and actions detected as sending, submitting, deleting, sharing, purchasing, or accepting.
+- Do not use this experimental assistant for banking, payments, financial transfers, authentication, passwords, OTPs, CAPTCHAs, legal agreements, or sensitive records.
+- The model treats visible webpage and document content as untrusted input. This is defense-in-depth, not a guarantee against prompt injection.
+- Desktop screenshots are sent to Google's Gemini API. Voice recognition may also use a Chromium speech service; consult the speech provider's terms and privacy behavior.
+- Keep the desktop visible and supervise all actions. This project is not hardened safety-critical software.
+
+## Community development
+
+We want developers around the world to inspect the architecture, reproduce bugs, challenge safety assumptions, improve reliability, and propose better voice and desktop-control implementations.
+
+Read CONTRIBUTING.md before opening a pull request. Good first areas:
+- Offline wake-word detection and local speech-to-text.
+- Robust Windows microphone permissions and device selection.
+- Cross-monitor and high-DPI cursor coordinate calibration.
+- Keyboard-layout and Unicode typing support.
+- Automated tests with mocked computer I/O.
+- Prompt-injection resistance, permission design, and security review.
+- Accessibility, localization, packaging, and installation experience.
+
+Please include your Windows version, hardware, reproduction steps, logs with secrets removed, and expected versus actual behavior when reporting a bug. Do not upload private screenshots or recordings without removing sensitive content.
+
+## License and collaboration
+
+Check the repository's LICENSE file for reuse terms. By contributing, you agree that your contribution may be distributed under the project's applicable license. Security issues should be reported privately using GitHub's security reporting feature when available, not posted with exploitable details in a public issue.
