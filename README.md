@@ -1,80 +1,61 @@
 # JARVIS AI Assistant
 
-A Windows desktop assistant built with Python/FastAPI, Electron + React, SQLite memory, and Google Gemini (with optional local Ollama support).
+Windows desktop AI companion built with Electron + React, Python/FastAPI, Gemini, and optional local Ollama.
 
 ## Quick start (Windows 10/11)
 
-Requirements: Python 3.10+, Node.js 20+, PowerShell, and a Google AI Studio API key for Gemini. Ollama is optional.
+Requirements: Python 3.10+, Node.js 20+, PowerShell, and a Google AI Studio API key for Gemini.
 
-1. Clone this repository.
-2. Open PowerShell in the repository folder.
-3. Run:
-
-~~~powershell
+```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\setup.ps1
-~~~
+.`\setup.ps1
+.`\start.ps1
+```
 
-4. Start JARVIS:
+Keep both terminal windows open. The backend listens on 127.0.0.1:8000.
 
-~~~powershell
-.\start.ps1
-~~~
+Set these values in `backend/.env`:
 
-Keep both opened terminal windows running. The desktop app uses the local backend at 127.0.0.1:8000.
+```env
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_private_key
+GEMINI_MODEL=gemini-3.8-flash
+```
 
-Before launching, open backend/.env and set AI_PROVIDER=gemini, GEMINI_API_KEY to your private Google AI Studio key, and GEMINI_MODEL=gemini-3.8-flash. Get a key at https://aistudio.google.com/apikey. Never commit backend/.env or expose the key in the desktop frontend. Gemini requests are sent to Google's API; switch AI_PROVIDER=ollama to use the local model instead. Check Google's current model availability, free-tier limits, and data-use terms for your account.\n\n## Manual setup
+Create a key at https://aistudio.google.com/apikey. Never commit `backend/.env` or expose the key in the frontend. Gemini requests and screenshots used for PC control are sent to Google's Gemini API. Review Google's current model availability, quotas, and data-use terms for your account. Ollama remains available for ordinary local chat, but Gemini is currently required for visual computer control.
 
-Backend:
-~~~powershell
-cd backend
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
-ollama pull qwen2.5:3b
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-~~~
+## Desktop control
 
-Desktop (second terminal):
-~~~powershell
-cd desktop
-npm install
-npm run dev
-~~~
+1. Start JARVIS and select **ENABLE PC CONTROL**.
+2. Describe a task in plain language, such as "Open Notepad and type a short note."
+3. Gemini receives a screenshot, chooses a desktop action, and JARVIS executes it using the local mouse and keyboard.
+4. JARVIS captures a new screenshot after each action and repeats until the task is complete.
+5. Actions that Gemini marks as consequential—or whose intent indicates sending, submitting, deleting, sharing, purchasing, or accepting—pause for your approval.
 
-## Features in this version
+**Emergency stop:** move the mouse to any corner of the primary display. PyAutoGUI's fail-safe remains enabled. You can also cancel an approval in the JARVIS window.
 
-- Chat using Google Gemini (gemini-3.8-flash by default), or optional local Ollama (qwen2.5:3b). Gemini prompts are sent to Google's API; Ollama prompts stay on the PC.
-- Conversation history stored locally in SQLite and restored when the app starts.
-- Clear-memory button to delete saved conversation history.
-- Voice input through browser speech recognition where supported.
-- Spoken replies through system speech synthesis.
-- Confirm-before-run Windows actions: Notepad, Calculator, File Explorer, Task Manager, Settings, Chrome, VS Code, screenshots, and WhatsApp Web.
-- WhatsApp Web automation uses a persistent local Chromium profile. Run ` .\\setup.ps1 ` to install Playwright and Chromium, ask JARVIS to open WhatsApp, then scan the QR code yourself.
-- JARVIS can prepare a WhatsApp message and displays the exact contact and message for approval before sending. It can also read recent visible messages when explicitly requested.
-- WhatsApp automation is browser UI automation, not an official WhatsApp API; interface changes may temporarily break it. Your WhatsApp session remains in `backend/data/whatsapp-profile` and is excluded from Git.
-- Single-use action approvals expire after two minutes.
-- No arbitrary shell command endpoint.
+PC control uses Google's Gemini Computer Use capability with the desktop environment, screenshot feedback, and prompt-injection detection. Local input is handled by PyAutoGUI. It controls the primary display; multi-monitor support and high-DPI coordinate calibration need further testing. Keep the desktop visible and supervise it. Never use it for banking, payments, sensitive records, legal agreements, or other high-impact tasks. It will not solve CAPTCHAs or run shell/PowerShell commands. Computer Use can make mistakes; the user remains responsible for reviewing actions.
+
+## Existing features
+
+- Natural language chat using Gemini or optional Ollama.
+- Local SQLite conversation history and clear-memory control.
+- Voice input where supported by Electron/Chromium speech recognition.
+- Spoken replies using system speech synthesis.
+- Allow-listed app launch and screenshot actions with explicit approval.
+- Experimental WhatsApp Web automation from a persistent local browser profile; QR login is performed by the user. This is UI automation, not the official WhatsApp API, and may break when WhatsApp changes its interface.
+
+## Security
+
+- Backend binds to loopback only; do not expose it to the LAN or internet.
+- API keys stay in backend/.env.
+- The model never receives arbitrary shell execution tools.
+- Do not disable the emergency fail-safe.
+- This is an experimental personal assistant, not hardened safety-critical software.
 
 ## Tests
 
-~~~powershell
+```powershell
 cd backend
-..\backend\.venv\Scripts\python.exe -m pytest
-~~~
-
-## Security notes
-
-- The backend binds to loopback (127.0.0.1); do not expose it to the internet or LAN.
-- Model output is untrusted. Only hard-coded actions are executable, and each requires explicit approval.
-- Do not add generic shell/PowerShell execution, credential access, destructive file operations, or privilege escalation.
-- Browser speech recognition availability depends on the Chromium/Electron build and OS speech services.
-- This is an actively developed MVP, not a hardened production security product.
-
-## Roadmap
-
-- Offline speech-to-text and local neural TTS
-- More reliable structured tool calling and user-defined permissions
-- Safe file search and window/app control
-- Local settings, audit log, packaging, installer, and automated release tests
+.\.venv\Scripts\python.exe -m pytest
+```
