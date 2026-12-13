@@ -1,10 +1,10 @@
 # JARVIS AI Assistant
 
-A local-first Windows desktop assistant built with Python/FastAPI, Electron + React, SQLite memory, and Ollama.
+A Windows desktop assistant built with Python/FastAPI, Electron + React, SQLite memory, and Google Gemini (with optional local Ollama support).
 
 ## Quick start (Windows 10/11)
 
-Requirements: Python 3.10+, Node.js 20+, and PowerShell. Install [Ollama](https://ollama.com/) for local AI.
+Requirements: Python 3.10+, Node.js 20+, PowerShell, and a Google AI Studio API key for Gemini. Ollama is optional.
 
 1. Clone this repository.
 2. Open PowerShell in the repository folder.
@@ -23,7 +23,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 Keep both opened terminal windows running. The desktop app uses the local backend at 127.0.0.1:8000.
 
-## Manual setup
+Before launching, open backend/.env and set AI_PROVIDER=gemini, GEMINI_API_KEY to your private Google AI Studio key, and GEMINI_MODEL=gemini-3.8-flash. Get a key at https://aistudio.google.com/apikey. Never commit backend/.env or expose the key in the desktop frontend. Gemini requests are sent to Google's API; switch AI_PROVIDER=ollama to use the local model instead. Check Google's current model availability, free-tier limits, and data-use terms for your account.\n\n## Manual setup
 
 Backend:
 ~~~powershell
@@ -45,7 +45,7 @@ npm run dev
 
 ## Features in this version
 
-- Local chat using Ollama (qwen2.5:3b default); prompts are not sent to a cloud AI provider.
+- Chat using Google Gemini (gemini-3.8-flash by default), or optional local Ollama (qwen2.5:3b). Gemini prompts are sent to Google's API; Ollama prompts stay on the PC.
 - Conversation history stored locally in SQLite and restored when the app starts.
 - Clear-memory button to delete saved conversation history.
 - Voice input through browser speech recognition where supported.
