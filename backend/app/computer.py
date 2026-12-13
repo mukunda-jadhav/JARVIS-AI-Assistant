@@ -127,8 +127,8 @@ def _execute(name: str, args: dict, width: int, height: int) -> str:
             "return": "enter", "spacebar": "space",
             "arrowup": "up", "arrowdown": "down",
             "arrowleft": "left", "arrowright": "right",
-            "meta": "win", "windows": "win", "winleft": "win",
-            "winright": "win",
+            "meta": "win", "super": "win", "cmd": "win",
+            "windows": "win", "winleft": "win", "winright": "win",
         }
         key = aliases.get(key, key)
         allowed = {
@@ -145,7 +145,8 @@ def _execute(name: str, args: dict, width: int, height: int) -> str:
         raw_keys = args.get("keys")
         if not isinstance(raw_keys, list) or not 1 <= len(raw_keys) <= 3:
             raise ValueError("Invalid keyboard shortcut: expected one to three keys.")
-        keys = [str(k).strip().lower() for k in raw_keys]
+        aliases = {"super": "win", "meta": "win", "cmd": "win", "windows": "win"}
+        keys = [aliases.get(str(k).strip().lower(), str(k).strip().lower()) for k in raw_keys]
         # Allow only explicitly reviewed shortcuts. In particular, Win+R and
         # arbitrary command-launch combinations are intentionally excluded.
         safe_shortcuts = {
