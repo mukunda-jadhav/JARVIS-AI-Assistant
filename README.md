@@ -50,7 +50,10 @@ npm run dev
 - Clear-memory button to delete saved conversation history.
 - Voice input through browser speech recognition where supported.
 - Spoken replies through system speech synthesis.
-- Confirm-before-run Windows actions: Notepad, Calculator, File Explorer, Task Manager, and Settings.
+- Confirm-before-run Windows actions: Notepad, Calculator, File Explorer, Task Manager, Settings, Chrome, VS Code, screenshots, and WhatsApp Web.
+- WhatsApp Web automation uses a persistent local Chromium profile. Run ` .\\setup.ps1 ` to install Playwright and Chromium, ask JARVIS to open WhatsApp, then scan the QR code yourself.
+- JARVIS can prepare a WhatsApp message and displays the exact contact and message for approval before sending. It can also read recent visible messages when explicitly requested.
+- WhatsApp automation is browser UI automation, not an official WhatsApp API; interface changes may temporarily break it. Your WhatsApp session remains in `backend/data/whatsapp-profile` and is excluded from Git.
 - Single-use action approvals expire after two minutes.
 - No arbitrary shell command endpoint.
 
