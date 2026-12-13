@@ -17,7 +17,8 @@ Supported ACTION_ID values:
 - open_explorer: open File Explorer
 - open_task_manager: open Task Manager
 - open_settings: open Windows Settings
-- open_whatsapp: open WhatsApp Desktop or WhatsApp Web
+- open_whatsapp: open WhatsApp Web in the persistent JARVIS browser profile
+- whatsapp_send_message: prepare a message to a named WhatsApp contact; include contact and message in the action JSON. This action always requires approval of the exact recipient and exact message.
 - open_chrome: open Google Chrome
 - open_vscode: open Visual Studio Code
 - take_screenshot: capture and open a full-screen screenshot
