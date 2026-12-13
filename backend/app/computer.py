@@ -128,13 +128,29 @@ def _execute(name: str, args: dict, width: int, height: int) -> str:
         pyautogui.press("esc" if key == "escape" else key)
         return f"Pressed {key}. {intent}"
     if name == "hotkey":
-        keys = args.get("keys")
-        allowed = {"ctrl","shift","alt","win","a","c","v","x","z","y","s","f","t","w","n","p","tab","esc","enter"}
-        if not isinstance(keys, list) or not 1 <= len(keys) <= 3 or any(str(k).lower() not in allowed for k in keys):
-            raise ValueError("That keyboard shortcut is not allow-listed.")
-        if "alt" in [str(k).lower() for k in keys] and "f4" in [str(k).lower() for k in keys]:
-            raise ValueError("Closing windows via hotkey is disabled.")
-        pyautogui.hotkey(*[str(k).lower() for k in keys])
+        raw_keys = args.get("keys")
+        if not isinstance(raw_keys, list) or not 1 <= len(raw_keys) <= 3:
+            raise ValueError("Invalid keyboard shortcut: expected one to three keys.")
+        keys = [str(k).strip().lower() for k in raw_keys]
+        # Allow only explicitly reviewed shortcuts. In particular, Win+R and
+        # arbitrary command-launch combinations are intentionally excluded.
+        safe_shortcuts = {
+            ("win",), ("ctrl", "esc"), ("alt", "tab"),
+            ("ctrl", "a"), ("ctrl", "c"), ("ctrl", "v"),
+            ("ctrl", "x"), ("ctrl", "z"), ("ctrl", "y"),
+            ("ctrl", "s"), ("ctrl", "f"), ("ctrl", "t"),
+            ("ctrl", "w"), ("ctrl", "n"), ("ctrl", "p"),
+            ("ctrl", "l"), ("ctrl", "shift", "t"),
+            ("win", "d"), ("win", "e"),
+        }
+        # Normalize modifier ordering so Gemini may return e.g. Ctrl+Shift+T
+        # in any order without being rejected.
+        modifiers = {"ctrl", "shift", "alt", "win"}
+        normalized = tuple(sorted(keys, key=lambda k: (k not in modifiers, k)))
+        if normalized not in safe_shortcuts:
+            shortcut = "+".join(k.upper() for k in keys)
+            raise ValueError(f"Shortcut {shortcut} is not approved by JARVIS's safe shortcut list.")
+        pyautogui.hotkey(*keys)
         return f"Pressed shortcut {'+'.join(keys)}. {intent}"
     if name == "wait":
         seconds = max(0, min(5, int(args.get("seconds", 1))))
