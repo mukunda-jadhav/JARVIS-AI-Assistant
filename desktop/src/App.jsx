@@ -13,6 +13,7 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [pending, setPending] = useState(null);
   const recognitionRef = useRef(null);
+  const handleSpeechRef = useRef(null);
   const armedRef = useRef(false);
   const busyRef = useRef(false);
   const awaitingCommandRef = useRef(false);
@@ -75,7 +76,7 @@ export default function App() {
         for (let i = event.resultIndex; i < event.results.length; i++) {
           if (!event.results[i].isFinal) continue;
           const transcript = event.results[i][0]?.transcript?.trim();
-          if (transcript) handleSpeech(transcript);
+          if (transcript) handleSpeechRef.current?.(transcript);
         }
       };
       recognition.onerror = event => {
@@ -202,6 +203,8 @@ export default function App() {
       await resumeAfterSpeech(reply);
     }
   }, [pending, resumeAfterSpeech]);
+
+  handleSpeechRef.current = handleSpeech;
 
   const toggleControl = () => {
     if (armedRef.current) {
