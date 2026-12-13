@@ -71,7 +71,7 @@ def _coord(value, extent):
 
 def _execute(name: str, args: dict, width: int, height: int) -> str:
     intent = str(args.get("intent", ""))[:300]
-    if name in {"click", "double_click", "triple_click", "middle_click", "right_click", "move", "scroll"}:
+    if name in {"click", "double_click", "triple_click", "middle_click", "right_click", "move", "scroll", "mouse_down", "mouse_up"}:
         x, y = _coord(args.get("x"), width), _coord(args.get("y"), height)
         if name == "click": pyautogui.click(x, y)
         elif name == "double_click": pyautogui.doubleClick(x, y)
@@ -79,6 +79,8 @@ def _execute(name: str, args: dict, width: int, height: int) -> str:
         elif name == "middle_click": pyautogui.click(x, y, button="middle")
         elif name == "right_click": pyautogui.click(x, y, button="right")
         elif name == "move": pyautogui.moveTo(x, y, duration=0.2)
+        elif name == "mouse_down": pyautogui.moveTo(x, y); pyautogui.mouseDown()
+        elif name == "mouse_up": pyautogui.moveTo(x, y); pyautogui.mouseUp()
         elif name == "scroll":
             direction = str(args.get("direction", "down")).lower()
             amount = max(1, min(999, int(args.get("magnitude_in_pixels", 300))))
@@ -102,6 +104,13 @@ def _execute(name: str, args: dict, width: int, height: int) -> str:
             # Enter is a consequential action in many interfaces; approval is handled before execution.
             pyautogui.press("enter")
         return f"Typed {len(value)} characters. {intent}"
+    if name in {"key_down", "key_up"}:
+        key = str(args.get("key", "")).lower()
+        allowed = {"shift", "ctrl", "alt", "tab", "enter", "space", "backspace", "delete", "up", "down", "left", "right"}
+        if key not in allowed:
+            raise ValueError("That held key is not in JARVIS safe key allowlist.")
+        (pyautogui.keyDown if name == "key_down" else pyautogui.keyUp)(key)
+        return f"{name} {key}. {intent}"
     if name == "press_key":
         key = str(args.get("key", "")).lower()
         allowed = {"enter","tab","esc","escape","space","backspace","delete","home","end","pageup","pagedown","up","down","left","right","f5"}
