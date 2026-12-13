@@ -1,6 +1,6 @@
 import pytest
 
-from app.computer import _approval_reason, _coord
+from app.computer import _approval_reason, _coord, _normalize_key
 
 
 def test_normalized_coordinates_scale_to_screen():
@@ -25,3 +25,10 @@ def test_model_safety_confirmation_is_honored():
         "safety_decision": {"decision": "require_confirmation", "explanation": "This changes account settings"},
     })
     assert reason == "This changes account settings"
+
+
+def test_gemini_windows_key_aliases_are_normalized():
+    assert _normalize_key("super") == "winleft"
+    assert _normalize_key("meta") == "winleft"
+    assert _normalize_key("windows") == "winleft"
+    assert _normalize_key("ArrowLeft") == "left"
