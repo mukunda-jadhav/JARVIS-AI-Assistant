@@ -8,8 +8,8 @@ Requirements: Python 3.10+, Node.js 20+, PowerShell, and a Google AI Studio API 
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.`\setup.ps1
-.`\start.ps1
+.\setup.ps1
+.\start.ps1
 ```
 
 Keep both terminal windows open. The backend listens on 127.0.0.1:8000.
