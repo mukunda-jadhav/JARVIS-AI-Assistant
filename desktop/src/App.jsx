@@ -24,7 +24,7 @@ export default function App() {
       if (h.messages?.length) setMessages(h.messages.map(m => ({ role: m.role, text: m.content })));
     }).catch(() => setStatus("Start the local backend"));
   }, []);
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages, pending]);
+  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages, pending, computerPending]);
 
   async function send(text = input) {
     const value = text.trim();
@@ -41,6 +41,18 @@ export default function App() {
       setInput("");
       setMessages(m => [...m, { role: "user", text: value }]);
       await approve(false);
+      return;
+    }
+    if (computerPending && isYes(value)) {
+      setInput("");
+      setMessages(m => [...m, { role: "user", text: value }]);
+      await approveComputer(true);
+      return;
+    }
+    if (computerPending && isNo(value)) {
+      setInput("");
+      setMessages(m => [...m, { role: "user", text: value }]);
+      await approveComputer(false);
       return;
     }
 
@@ -168,7 +180,7 @@ export default function App() {
       <div className="brand"><div className="orb">J</div><div><h1>J.A.R.V.I.S.</h1><p>PERSONAL AI INTERFACE</p></div></div>
       <div className="headerRight"><div className="status"><i />{status}</div><button className="clearMemory" onClick={clearMemory}>Clear memory</button></div>
     </header>
-    <section className="hero"><span>PERSONAL AI SYSTEM</span><h2>At your command.</h2><p>Gemini intelligence. Your PC, your permissions.</p><button type="button" className={computerMode ? "allow" : "clearMemory"} onClick={() => { setComputerMode(v => !v); setComputerPending(null); }}>{computerMode ? "PC CONTROL: ON" : "ENABLE PC CONTROL"}</button><small>When enabled, Gemini can see your desktop and control the mouse and keyboard.</small></section>
+    <section className="hero"><span>PERSONAL AI SYSTEM</span><h2>At your command.</h2><p>Gemini intelligence. Your PC, your permissions.</p><button type="button" className={computerMode ? "allow" : "clearMemory"} onClick={() => setComputerMode(v => !v)}>{computerMode ? "PC CONTROL: ON" : "ENABLE PC CONTROL"}</button><small>When enabled, Gemini can see your desktop and control the mouse and keyboard.</small></section>
     <section className="chat">
       {messages.map((m, i) => <div className={"message " + m.role} key={i}><small>{m.role === "assistant" ? "JARVIS" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak" onClick={() => speak(m.text)} title="Read aloud">▶</button>}</div>)}
       {busy && <div className="message assistant"><small>JARVIS</small><p className="typing">Thinking…</p></div>}
