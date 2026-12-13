@@ -89,8 +89,10 @@ export default function App() {
         }
       };
       recognition.onend = () => {
-        setListening(false);
+        // Ignore late events from a recognizer that has already been replaced.
+        if (recognitionRef.current !== recognition) return;
         recognitionRef.current = null;
+        setListening(false);
         if (armedRef.current && !busyRef.current) {
           clearTimeout(restartTimerRef.current);
           restartTimerRef.current = setTimeout(startListening, 500);
