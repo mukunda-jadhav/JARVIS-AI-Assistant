@@ -54,6 +54,10 @@ def _approval_reason(name: str, args: dict) -> str | None:
     if decision == "require_confirmation":
         return str(safety.get("explanation") or "Gemini requires your confirmation.")
     intent = str(args.get("intent", ""))
+    if name == "press_key" and str(args.get("key", "")).lower() in {"enter", "return"}:
+        return "Pressing Enter may submit or send information. Please confirm."
+    if name == "type" and args.get("press_enter") is True:
+        return "Typing and pressing Enter may submit or send information. Please confirm."
     risky = re.search(r"\b(send|submit|purchase|pay|delete|remove|share|post|transfer|checkout|place order|accept|confirm)\b", intent, re.I)
     if risky:
         return f"Potentially consequential action: {intent}"
