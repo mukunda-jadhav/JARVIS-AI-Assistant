@@ -1,241 +1,260 @@
-import React from "react";
-import { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 const API = "http://127.0.0.1:8000";
-
-const isYes = value => /^(yes|y|yeah|yep|sure|confirm|approve|approved|do it|go ahead|proceed|okay|ok|run it|please do)( please)?[.! ]*$/i.test(value.trim());
-const isNo = value => /^(no|n|nope|cancel|deny|stop|don't|do not|not now)( please)?[.! ]*$/i.test(value.trim());
+const WAKE_WORD = /\\b(?:hey\\s+)?jarvis\\b[,.!? ]*/i;
+const APPROVE = /^(approve|approved|yes|confirm|do it|go ahead|proceed)$/i;
+const CANCEL = /^(cancel|deny|no|stop|don't|do not)$/i;
 
 export default function App() {
-  const [messages, setMessages] = useState([{ role: "assistant", text: "JARVIS is online. How can I help?" }]);
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState(null);
-  const [computerMode, setComputerMode] = useState(false);
-  const [computerPending, setComputerPending] = useState(null);
-  const [voiceMode, setVoiceMode] = useState(false);
+  const [armed, setArmed] = useState(false);
   const [listening, setListening] = useState(false);
-  const [status, setStatus] = useState("Connecting…");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("JARVIS is standing by");
+  const [messages, setMessages] = useState([]);
+  const [pending, setPending] = useState(null);
   const recognitionRef = useRef(null);
+  const armedRef = useRef(false);
+  const busyRef = useRef(false);
+  const awaitingCommandRef = useRef(false);
+  const restartTimerRef = useRef(null);
   const endRef = useRef(null);
 
   useEffect(() => {
-    fetch(API + "/health").then(async r => {
-      if (!r.ok) throw new Error("Backend unavailable");
-      setStatus("JARVIS backend connected");
-      const h = await fetch(API + "/history").then(x => x.json());
-      if (h.messages?.length) setMessages(h.messages.map(m => ({ role: m.role, text: m.content })));
-    }).catch(() => setStatus("Start the local backend"));
-  }, []);
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [messages, pending, computerPending]);
-
-  async function send(text = input, options = {}) {
-    const value = text.trim();
-    const voiceReply = options.voice === true || voiceMode;
-    if (!value || busy) return;
-
-    // A typed yes/no answers the existing approval. Do not send it to the AI as a new chat.
-    if (pending && isYes(value)) {
-      setInput("");
-      setMessages(m => [...m, { role: "user", text: value }]);
-      await approve(true);
-      return;
-    }
-    if (pending && isNo(value)) {
-      setInput("");
-      setMessages(m => [...m, { role: "user", text: value }]);
-      await approve(false);
-      return;
-    }
-    if (computerPending && isYes(value)) {
-      setInput("");
-      setMessages(m => [...m, { role: "user", text: value }]);
-      await approveComputer(true);
-      return;
-    }
-    if (computerPending && isNo(value)) {
-      setInput("");
-      setMessages(m => [...m, { role: "user", text: value }]);
-      await approveComputer(false);
-      return;
-    }
-
-    // A new unrelated request cancels the old pending action before continuing.
-    if (pending) await approve(false);
-
-    setInput("");
-    setBusy(true);
-    setMessages(m => [...m, { role: "user", text: value }]);
-    try {
-      if (computerMode) {
-        const res = await fetch(API + "/computer/task", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ goal: value })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "PC-control request failed");
-        if (data.status === "approval_required") {
-          setComputerPending(data);
-          const reply = "I've prepared the next PC action. Please review the requested action before I continue.";
-          setMessages(m => [...m, { role: "assistant", text: reply }]);
-          if (voiceReply) speak(reply);
-        } else {
-          const reply = data.message || "PC task finished.";
-          setMessages(m => [...m, { role: "assistant", text: reply }]);
-          if (voiceReply) speak(reply);
-        }
-        return;
-      }
-      const res = await fetch(API + "/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: value })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Request failed");
-      setMessages(m => [...m, { role: "assistant", text: data.reply }]);
-      setPending(data.pending_action || null);
-      if (voiceReply) speak(data.reply);
-    } catch (e) {
-      const errorText = "Connection error: " + e.message;
-      setMessages(m => [...m, { role: "assistant", text: errorText }]);
-      if (voiceReply) speak(errorText);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function approve(approved) {
-    if (!pending) return;
-    const item = pending;
-    setPending(null);
-    try {
-      const res = await fetch(API + "/approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action_id: item.action_id, approved })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Approval request failed");
-      setMessages(m => [...m, {
-        role: "assistant",
-        text: data.status === "executed"
-          ? item.title + ": " + data.message
-          : "Action cancelled."
-      }]);
-    } catch (e) {
-      setMessages(m => [...m, { role: "assistant", text: "Could not process approval: " + e.message }]);
-    }
-  }
-
-  async function approveComputer(approved) {
-    if (!computerPending) return;
-    const item = computerPending;
-    setComputerPending(null);
-    setBusy(true);
-    try {
-      const res = await fetch(API + "/computer/approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approval_id: item.approval_id, approved })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "PC approval failed");
-      if (data.status === "approval_required") {
-        setComputerPending(data);
-        setMessages(m => [...m, { role: "assistant", text: "Next step needs your approval: " + (data.intent || data.action) }]);
-      } else {
-        setMessages(m => [...m, { role: "assistant", text: data.message || "PC task finished." }]);
-      }
-    } catch (e) {
-      setMessages(m => [...m, { role: "assistant", text: "PC control error: " + e.message }]);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function clearMemory() {
-    if (!window.confirm("Delete JARVIS conversation memory stored on this PC?")) return;
-    try {
-      await fetch(API + "/memory", { method: "DELETE" });
-      setMessages([{ role: "assistant", text: "Local conversation memory cleared." }]);
-      setPending(null);
-    } catch {
-      alert("Could not clear local memory. Is the backend running?");
-    }
-  }
-
-  function speak(text) {
-    if ("speechSynthesis" in window) {
-      speechSynthesis.cancel();
-      speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-    }
-  }
-
-  function listen() {
-    if (listening) {
+    fetch(API + "/health")
+      .then(response => {
+        if (!response.ok) throw new Error("Backend unavailable");
+        setStatus("Ready · say “Hey JARVIS”");
+      })
+      .catch(() => setStatus("Backend unavailable · JARVIS is offline"));
+    return () => {
+      armedRef.current = false;
+      clearTimeout(restartTimerRef.current);
       recognitionRef.current?.stop();
-      setListening(false);
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, pending]);
+
+  const speak = useCallback((text) => new Promise(resolve => {
+    if (!("speechSynthesis" in window)) {
+      resolve();
       return;
     }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "en-IN";
+    utterance.onend = resolve;
+    utterance.onerror = resolve;
+    window.speechSynthesis.speak(utterance);
+  }), []);
+
+  const startListening = useCallback(() => {
+    if (!armedRef.current || busyRef.current) return;
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
-      alert("Speech recognition is unavailable in this Electron build. Please type your command.");
+      setStatus("Speech recognition unavailable in this Electron build");
+      setArmed(false);
+      armedRef.current = false;
       return;
     }
-    const recognition = new Recognition();
-    recognitionRef.current = recognition;
-    recognition.lang = "en-IN";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onstart = () => setListening(true);
-    recognition.onresult = event => {
-      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-      if (transcript) {
-        setInput(transcript);
-        send(transcript, { voice: true });
-      }
-    };
-    recognition.onerror = event => {
-      setListening(false);
-      if (event.error !== "no-speech" && event.error !== "aborted") {
-        setMessages(m => [...m, { role: "assistant", text: "Microphone error: " + event.error }]);
-      }
-    };
-    recognition.onend = () => {
-      setListening(false);
-      recognitionRef.current = null;
-    };
     try {
+      const recognition = new Recognition();
+      recognitionRef.current = recognition;
+      recognition.lang = "en-IN";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onstart = () => {
+        setListening(true);
+        setStatus(awaitingCommandRef.current ? "Listening for your command…" : "Listening · say “Hey JARVIS”");
+      };
+      recognition.onresult = event => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (!event.results[i].isFinal) continue;
+          const transcript = event.results[i][0]?.transcript?.trim();
+          if (transcript) handleSpeech(transcript);
+        }
+      };
+      recognition.onerror = event => {
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          setStatus("Microphone permission denied");
+          armedRef.current = false;
+          setArmed(false);
+        } else if (event.error !== "no-speech" && event.error !== "aborted") {
+          setStatus("Voice service issue · retrying");
+        }
+      };
+      recognition.onend = () => {
+        setListening(false);
+        recognitionRef.current = null;
+        if (armedRef.current && !busyRef.current) {
+          clearTimeout(restartTimerRef.current);
+          restartTimerRef.current = setTimeout(startListening, 500);
+        }
+      };
       recognition.start();
-    } catch (error) {
+    } catch {
       setListening(false);
-      setMessages(m => [...m, { role: "assistant", text: "Could not start microphone: " + error.message }]);
+      if (armedRef.current) {
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = setTimeout(startListening, 1200);
+      }
     }
-  }
+  }, []);
 
-  return <main className="shell">
+  const resumeAfterSpeech = useCallback(async (reply) => {
+    await speak(reply);
+    if (armedRef.current) {
+      busyRef.current = false;
+      setBusy(false);
+      setStatus("Listening · say “Hey JARVIS”");
+      startListening();
+    }
+  }, [speak, startListening]);
+
+  const handleSpeech = useCallback(async (transcript) => {
+    if (busyRef.current || !armedRef.current) return;
+    let command = transcript.trim();
+
+    if (pending) {
+      if (!APPROVE.test(command) && !CANCEL.test(command)) {
+        setStatus("Say “approve” or “cancel” to review the pending action");
+        return;
+      }
+      busyRef.current = true;
+      setBusy(true);
+      recognitionRef.current?.stop();
+      setMessages(items => [...items, { role: "you", text: command }]);
+      const item = pending;
+      setPending(null);
+      try {
+        const response = await fetch(API + "/computer/approve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approval_id: item.approval_id, approved: APPROVE.test(command) })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Approval failed");
+        if (data.status === "approval_required") {
+          setPending(data);
+          const reply = "Another action needs your approval: " + (data.intent || data.action) + ". Say approve or cancel.";
+          setMessages(items => [...items, { role: "jarvis", text: reply }]);
+          await resumeAfterSpeech(reply);
+        } else {
+          const reply = data.message || (data.status === "cancelled" ? "Action cancelled." : "Action finished.");
+          setMessages(items => [...items, { role: "jarvis", text: reply }]);
+          await resumeAfterSpeech(reply);
+        }
+      } catch (error) {
+        const reply = "I couldn't complete that approval: " + error.message;
+        setMessages(items => [...items, { role: "jarvis", text: reply }]);
+        await resumeAfterSpeech(reply);
+      }
+      return;
+    }
+
+    if (!awaitingCommandRef.current) {
+      const wake = command.match(WAKE_WORD);
+      if (!wake) return;
+      command = command.slice(wake.index + wake[0].length).trim();
+      awaitingCommandRef.current = true;
+      if (!command) {
+        busyRef.current = true;
+        setBusy(true);
+        recognitionRef.current?.stop();
+        setMessages(items => [...items, { role: "jarvis", text: "Yes? I'm listening." }]);
+        await resumeAfterSpeech("Yes? I'm listening.");
+        return;
+      }
+    }
+
+    if (!command) return;
+    awaitingCommandRef.current = false;
+    busyRef.current = true;
+    setBusy(true);
+    recognitionRef.current?.stop();
+    setMessages(items => [...items, { role: "you", text: command }]);
+    setStatus("Working on your request…");
+    try {
+      const response = await fetch(API + "/computer/task", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal: command })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "PC-control request failed");
+      if (data.status === "approval_required") {
+        setPending(data);
+        const reply = "This action needs your approval: " + (data.intent || data.action) + ". Say approve or cancel.";
+        setMessages(items => [...items, { role: "jarvis", text: reply }]);
+        await resumeAfterSpeech(reply);
+      } else {
+        const reply = data.message || "Task finished.";
+        setMessages(items => [...items, { role: "jarvis", text: reply }]);
+        await resumeAfterSpeech(reply);
+      }
+    } catch (error) {
+      const reply = "I couldn't complete that: " + error.message;
+      setMessages(items => [...items, { role: "jarvis", text: reply }]);
+      await resumeAfterSpeech(reply);
+    }
+  }, [pending, resumeAfterSpeech]);
+
+  const toggleControl = () => {
+    if (armedRef.current) {
+      armedRef.current = false;
+      awaitingCommandRef.current = false;
+      busyRef.current = false;
+      clearTimeout(restartTimerRef.current);
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      window.speechSynthesis?.cancel();
+      setArmed(false);
+      setListening(false);
+      setBusy(false);
+      setPending(null);
+      setStatus("PC control released · JARVIS is standing by");
+      return;
+    }
+    armedRef.current = true;
+    setArmed(true);
+    setStatus("Starting microphone…");
+    startListening();
+  };
+
+  return <main className="shell voice-shell">
     <header>
-      <div className="brand"><div className="orb">J</div><div><h1>J.A.R.V.I.S.</h1><p>PERSONAL AI INTERFACE</p></div></div>
-      <div className="headerRight"><div className="status"><i />{status}</div><button className="clearMemory" onClick={clearMemory}>Clear memory</button></div>
+      <div className="brand"><div className="orb">J</div><div><h1>J.A.R.V.I.S.</h1><p>VOICE-CONTROLLED PERSONAL AI</p></div></div>
+      <div className="status"><i />{status}</div>
     </header>
-    <section className="hero"><span>PERSONAL AI SYSTEM</span><h2>At your command.</h2><p>Gemini intelligence. Your PC, your permissions.</p><button type="button" className={computerMode ? "allow" : "clearMemory"} onClick={() => setComputerMode(v => !v)}>{computerMode ? "PC CONTROL: ON" : "ENABLE PC CONTROL"}</button>{" "}
-      <button type="button" className={voiceMode ? "allow" : "clearMemory"} onClick={() => setVoiceMode(v => !v)}>{voiceMode ? "VOICE MODE: ON" : "VOICE MODE: OFF"}</button>
-      <small>Voice mode speaks JARVIS replies. Tap the microphone and speak a command; with PC CONTROL on, it can operate the desktop.</small></section>
-    <section className="chat">
-      {messages.map((m, i) => <div className={"message " + m.role} key={i}><small>{m.role === "assistant" ? "JARVIS" : "YOU"}</small><p>{m.text}</p>{m.role === "assistant" && <button className="speak" onClick={() => speak(m.text)} title="Read aloud">▶</button>}</div>)}
-      {busy && <div className="message assistant"><small>JARVIS</small><p className="typing">Thinking…</p></div>}
-      {computerPending && <div className="approval"><div><strong>PC action needs approval</strong><p>{computerPending.intent || computerPending.action}</p><small>Approve only if this is the action you want. Move the mouse to a screen corner for emergency stop.</small></div><div className="actions"><button onClick={() => approveComputer(false)} className="deny">Cancel</button><button onClick={() => approveComputer(true)} className="allow">Approve & continue</button></div></div>}
-      {pending && <div className="approval"><div><strong>Permission required</strong><p>{pending.title} — {pending.description}</p>{pending.contact && <div className="messagePreview"><p><strong>To:</strong> {pending.contact}</p><p><strong>Message:</strong> {pending.message}</p></div>}<small>You can also type “yes” to approve or “no” to cancel.</small></div><div className="actions"><button onClick={() => approve(false)} className="deny">Cancel</button><button onClick={() => approve(true)} className="allow">Approve & run</button></div></div>}
+    <section className="hero">
+      <span>YOUR DESKTOP. YOUR PERMISSION.</span>
+      <h2>{armed ? "I'm listening." : "At your command."}</h2>
+      <p>{armed ? "Say “Hey JARVIS” followed by a command." : "Give JARVIS permission to listen and control your PC."}</p>
+      <button type="button" className={armed ? "control-button active" : "control-button"} onClick={toggleControl}>
+        <span className="control-orb">{armed ? "Ⅱ" : "●"}</span>
+        <strong>{armed ? "RELEASE PC CONTROL" : "GIVE JARVIS PC CONTROL"}</strong>
+        <small>{armed ? (listening ? "MICROPHONE ACTIVE" : "RECONNECTING VOICE…") : "ONE BUTTON · VOICE ACTIVATION"}</small>
+      </button>
+      <div className="wake-hint">WAKE WORD <strong>“HEY JARVIS”</strong></div>
+      <p className="privacy-note">When active, voice recognition listens for the wake phrase. Desktop screenshots are sent to Gemini for visual control. Press the button again to stop listening and release control.</p>
+    </section>
+    <section className="chat voice-transcript" aria-live="polite">
+      {messages.slice(-8).map((message, index) => <div className={"message " + (message.role === "you" ? "user" : "assistant")} key={index}>
+        <small>{message.role === "you" ? "YOU" : "JARVIS"}</small><p>{message.text}</p>
+      </div>)}
+      {busy && <div className="message assistant"><small>JARVIS</small><p className="typing">Working…</p></div>}
+      {pending && <div className="approval voice-approval">
+        <strong>VOICE APPROVAL REQUIRED</strong>
+        <p>{pending.intent || pending.action}</p>
+        <small>Say “approve” to continue or “cancel” to stop.</small>
+      </div>}
+      {!messages.length && !busy && <p className="empty-hint">{armed ? "Waiting for “Hey JARVIS”…" : "Your voice session will appear here."}</p>}
       <div ref={endRef} />
     </section>
-    <form className="composer" onSubmit={e => { e.preventDefault(); send(); }}>
-      <button type="button" className={listening ? "allow mic" : "mic"} onClick={listen} title={listening ? "Stop listening" : "Speak a command"}>{listening ? "Listening…" : "🎙"}</button>
-      <input value={input} onChange={e => setInput(e.target.value)} placeholder={computerMode ? "Tell JARVIS what to do on your PC…" : "Ask JARVIS anything…"} />
-      <button className="send" disabled={busy || !input.trim()}>Send ↑</button>
-    </form>
-    <footer>GEMINI AI • SUPERVISED DESKTOP CONTROL • EMERGENCY STOP ENABLED</footer>
+    <footer>EXPERIMENTAL VOICE CONTROL · GEMINI COMPUTER USE · MOVE CURSOR TO A SCREEN CORNER FOR EMERGENCY STOP</footer>
   </main>;
 }
