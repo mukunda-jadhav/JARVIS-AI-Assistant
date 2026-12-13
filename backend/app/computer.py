@@ -72,6 +72,24 @@ def _approval_reason(name: str, args: dict) -> str | None:
         return f"Potentially consequential action: {intent}"
     return None
 
+def _normalize_key(value: Any) -> str:
+    """Normalize Gemini/browser key names to PyAutoGUI's Windows key names."""
+    key = str(value or "").strip().lower().replace("-", "").replace("_", "").replace(" ", "")
+    aliases = {
+        "return": "enter", "spacebar": "space",
+        "arrowup": "up", "arrowdown": "down",
+        "arrowleft": "left", "arrowright": "right",
+        "super": "winleft", "meta": "winleft", "cmd": "winleft",
+        "windows": "winleft", "win": "winleft",
+        "winleft": "winleft", "winright": "winright",
+        "esc": "esc", "escape": "esc",
+        "control": "ctrl", "ctrlleft": "ctrl", "ctrlright": "ctrl",
+        "altleft": "alt", "altright": "alt",
+        "shiftleft": "shift", "shiftright": "shift",
+    }
+    return aliases.get(key, key)
+
+
 def _coord(value, extent):
     number = int(value)
     if not 0 <= number <= 999:
@@ -114,57 +132,36 @@ def _execute(name: str, args: dict, width: int, height: int) -> str:
             pyautogui.press("enter")
         return f"Typed {len(value)} characters. {intent}"
     if name in {"key_down", "key_up"}:
-        key = str(args.get("key", "")).lower()
-        allowed = {"shift", "ctrl", "alt", "tab", "enter", "space", "backspace", "delete", "up", "down", "left", "right"}
-        if key not in allowed:
-            raise ValueError("That held key is not in JARVIS safe key allowlist.")
+        key = _normalize_key(args.get("key"))
+        if key not in pyautogui.KEYBOARD_KEYS:
+            raise ValueError(f"Unsupported held key: {key}")
         (pyautogui.keyDown if name == "key_down" else pyautogui.keyUp)(key)
         return f"{name} {key}. {intent}"
     if name == "press_key":
-        key = str(args.get("key", "")).strip().lower().replace("-", "").replace("_", "")
-        # Gemini may describe the same physical key using browser-style names.
-        aliases = {
-            "return": "enter", "spacebar": "space",
-            "arrowup": "up", "arrowdown": "down",
-            "arrowleft": "left", "arrowright": "right",
-            "meta": "win", "super": "win", "cmd": "win",
-            "windows": "win", "winleft": "win", "winright": "win",
-        }
-        key = aliases.get(key, key)
-        allowed = {
-            "enter", "tab", "esc", "escape", "space", "backspace", "delete",
-            "home", "end", "pageup", "pagedown", "up", "down", "left", "right",
-            "win", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9",
-            "f10", "f11", "f12",
-        }
-        if key not in allowed:
-            raise ValueError(f"Key '{key}' is not in JARVIS's safe key allowlist.")
-        pyautogui.press("esc" if key == "escape" else key)
+        key = _normalize_key(args.get("key"))
+        if key not in pyautogui.KEYBOARD_KEYS:
+            raise ValueError(f"Unsupported key: {key}")
+        pyautogui.press(key)
         return f"Pressed {key}. {intent}"
     if name == "hotkey":
         raw_keys = args.get("keys")
-        if not isinstance(raw_keys, list) or not 1 <= len(raw_keys) <= 3:
-            raise ValueError("Invalid keyboard shortcut: expected one to three keys.")
-        aliases = {"super": "win", "meta": "win", "cmd": "win", "windows": "win"}
-        keys = [aliases.get(str(k).strip().lower(), str(k).strip().lower()) for k in raw_keys]
-        # Allow only explicitly reviewed shortcuts. In particular, Win+R and
-        # arbitrary command-launch combinations are intentionally excluded.
-        safe_shortcuts = {
-            ("win",), ("ctrl", "esc"), ("alt", "tab"),
-            ("ctrl", "a"), ("ctrl", "c"), ("ctrl", "v"),
-            ("ctrl", "x"), ("ctrl", "z"), ("ctrl", "y"),
-            ("ctrl", "s"), ("ctrl", "f"), ("ctrl", "t"),
-            ("ctrl", "w"), ("ctrl", "n"), ("ctrl", "p"),
-            ("ctrl", "l"), ("ctrl", "shift", "t"),
-            ("win", "d"), ("win", "e"),
-        }
-        # Normalize modifier ordering so Gemini may return e.g. Ctrl+Shift+T
-        # in any order without being rejected.
-        modifiers = {"ctrl", "shift", "alt", "win"}
-        normalized = tuple(sorted(keys, key=lambda k: (k not in modifiers, k)))
-        if normalized not in safe_shortcuts:
-            shortcut = "+".join(k.upper() for k in keys)
-            raise ValueError(f"Shortcut {shortcut} is not approved by JARVIS's safe shortcut list.")
+        if not isinstance(raw_keys, list) or not 1 <= len(raw_keys) <= 4:
+            raise ValueError("Invalid keyboard shortcut: expected one to four keys.")
+        keys = [_normalize_key(k) for k in raw_keys]
+        if len(set(keys)) != len(keys) or any(k not in pyautogui.KEYBOARD_KEYS for k in keys):
+            raise ValueError("Invalid or unsupported keyboard shortcut.")
+        keyset = set(keys)
+        # Keep normal desktop navigation shortcuts available while blocking
+        # common system/security launch combinations.
+        blocked = (
+            {"alt", "f4"}, {"winleft", "r"}, {"winright", "r"},
+            {"ctrl", "alt", "delete"}, {"ctrl", "shift", "esc"},
+            {"winleft", "x"}, {"winright", "x"},
+        )
+        if any(combo.issubset(keyset) for combo in blocked):
+            raise ValueError("That system-level shortcut is disabled for safety.")
+        if len(keys) > 1 and not keyset.intersection({"ctrl", "alt", "shift", "winleft", "winright"}):
+            raise ValueError("Shortcuts must include a modifier key.")
         pyautogui.hotkey(*keys)
         return f"Pressed shortcut {'+'.join(keys)}. {intent}"
     if name == "wait":
